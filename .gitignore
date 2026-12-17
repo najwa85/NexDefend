@@ -1,0 +1,50 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Environment variables
+.env
+
+# Large raw datasets & generated split binaries (keep audit JSON and .gitkeep)
+**/data/raw/*.csv
+**/data/raw/*.zip
+**/data/raw/*.parquet
+**/data/TrafficLabelling/
+**/data/processed/*.npy
+**/data/processed/*.npz
+**/data/processed/*.parquet
+**/data/processed/*.csv
+**/data/synthetic/*.csv
+**/data/synthetic/*.parquet
+
+# Local monolith exports & runtime logs
+timestamp_run.log
+**/.env
+**/docs/DEPI_Project_Documentation.docx
+**/docs/DEPI_Project_Documentation.pdf
+**/docs/NexDefend — DEPI Roadmap Infographic.pdf
+
+# Logs & OS files
+*.log
+ids_response_log.txt
+.DS_Store
+Thumbs.db
+
+reports/incident_history.json
+
+# Locked runtime folder remnant at root
+
+**/reports/ids_response_log.txt
+**/reports/incident_history.json
+
