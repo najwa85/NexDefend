@@ -1,211 +1,78 @@
 # NexDefend
 ### Network Threat Detection & Response Platform
 
-**Building toward intelligent, explainable, and organization-controlled network security.**
+**An explainable, organization-controlled research platform for network threat detection.**
 
 ## Overview
 
-NexDefend is a machine learning-based Network Intrusion Detection System designed to identify suspicious network activity, classify known attack patterns, and highlight potentially anomalous behavior.
+NexDefend is a machine learning-based Network Intrusion Detection System (NIDS). It classifies known network attack patterns, scores anomalous activity, explains model predictions, and presents analysis in a Streamlit security dashboard. The repository is a local application and Docker execution foundation; on-premises enterprise deployment is a goal, not a current production claim.
 
-The project combines supervised machine learning, anomaly detection, explainable AI, and a centralized security dashboard to help security teams gain better visibility into network threats.
+## Capabilities and architecture
 
-NexDefend is being developed with a long-term focus on enterprise environments, with an on-premises deployment model that aims to keep sensitive network telemetry and security operations under the organization's control.
+- **Supervised detection:** XGBoost is the recommended classifier; MLP and 1D-CNN are comparison baselines.
+- **Anomaly signals:** Autoencoder, VAE, One-Class SVM, Isolation Forest, and Local Outlier Factor.
+- **Explainability and assessment:** SHAP insights and threat scoring support analyst review.
+- **Response preview:** Firewall actions are generated in dry-run mode; the application does not apply host firewall changes.
+- **Dashboard:** Explore predictions, events, model insights, and response previews.
+- **Pipeline:** CICIDS2017 flow data → validation and preprocessing → features → supervised and anomaly models → threat assessment → explanation, dashboard, and response preview.
 
-## Vision
+## Evaluation overview
 
-NexDefend aims to evolve into an enterprise-grade, on-premises Network Threat Detection and Response Platform for medium and large organizations with dedicated IT and Security teams.
+Generated results use CICIDS2017. The primary random split uses 200,000 sampled rows, with 191,268 remaining after exact deduplication. The table reports all-class Macro-F1 and bootstrap 95% confidence intervals for random and chronological (`time_block`) held-out tests; `by_day` is the closed-set open-day reference. Reliable Macro-F1 excludes classes with test support below 30.
 
-The long-term vision is to provide centralized network security visibility through intelligent threat detection, anomaly analysis, explainable security insights, and actionable response capabilities.
+| Model | Imbalance | Random Macro-F1 (95% CI) | Time-block Macro-F1 (95% CI) | By-day Macro-F1 |
+|---|---|---|---|---:|
+| **XGBoost** | `class_weight` | **0.9661** `[0.9310, 0.9829]` | **0.8646** `[0.8460, 0.8763]` | 0.0716 |
+| **1D-CNN** | `smote` | 0.8447 `[0.7649, 0.8819]` | 0.3073 `[0.3019, 0.3359]` | 0.0696 |
+| **MLP** | `smote` | 0.7934 `[0.7544, 0.8176]` | 0.2770 `[0.2756, 0.3011]` | 0.0716 |
 
-The platform is intended to integrate with existing enterprise security infrastructure while maintaining control over sensitive data, deployment, and operations.
+Reliable Macro-F1 (random split, XGBoost / 1D-CNN / MLP): `0.9931` / `0.9562` / `0.9286`. On the time-block test, the active profile has attack recall `0.9796` and benign FPR `0.0144`. Evaluation is dataset- and split-dependent and does not guarantee performance on live traffic. See [detailed results](NexDefend/docs/results_details.md) and [evaluation caveats](NexDefend/docs/evaluation_caveats.md).
 
-## Current Capabilities
+### XGBoost deployment profiles
 
-The current implementation provides the foundation for this vision through the following capabilities:
+Validation selected `class_weight` using time-block validation only (`used_test_data = False`). `none` is available as an alternate profile. Each row gives the selection comparison, time-block test Macro-F1 (with CI when reported), benign FPR, overall attack recall, and focus mean recall.
 
-| Capability | Description |
-|---|---|
-| Network Intrusion Detection | Machine learning-based classification of network traffic into known attack categories. |
-| Anomaly Detection | Supplementary detection of unusual network behavior using unsupervised learning. |
-| Explainable AI | SHAP-based insights to help understand model predictions. |
-| Threat Assessment | Threat scoring and classification to support security analysis. |
-| Response Preview | Dry-run firewall response generation without executing host-level changes. |
-| Security Dashboard | Streamlit-based interface for exploring predictions, events, model insights, and response previews. |
-| Model Evaluation | Multiple evaluation protocols to examine model performance and generalization. |
+| Profile | Artifact | Selection validation Macro-F1 | Time-block test Macro-F1 (95% CI) | Benign FPR | Attack recall | Focus mean recall |
+|---|---|---|---:|---:|---:|---:|
+| **`class_weight`** (active) | `models/xgb_model.json` | time_block `0.8754` vs `0.8534` | **0.8646** `[0.8460, 0.8763]` | `0.0144` | `0.9796` | `0.7968` |
+| **`none`** | `models/xgb_model_none.json` | random `0.9518` vs `0.9446` | 0.7571 | `0.0002` | `0.9607` | `0.4547` |
 
-## Detection Architecture
+The `class_weight` profile catches more attacks under chronological drift at a higher benign false-positive rate. Choose according to operational tolerance; `Bot` recall remains `0.000` in this test, and low-support classes make some results uncertain.
 
-NexDefend uses a hybrid detection approach combining supervised and unsupervised machine learning.
+## Evaluation methodology and limitations
 
-- **Supervised Detection:** XGBoost is the primary evaluated classifier, supported by MLP and 1D-CNN baselines.
-- **Anomaly Detection:** Autoencoder, VAE, One-Class SVM, Isolation Forest, and Local Outlier Factor provide supplementary anomaly signals.
-- **Explainability:** SHAP helps analyze the features influencing model predictions.
-- **Response Layer:** A response engine generates firewall action previews with safety-oriented dry-run behavior.
+Evaluation covers random stratified, chronological time-block, and cross-day open-set protocols, plus bootstrap intervals, validation-only profile selection, anomaly baselines, and explainability. Preprocessing fits the scaler on training data and checks split overlap. The cross-day test includes attack families absent from training; the XGBoost `1 - P(Benign)` detector recalls `28.29%` of unseen attacks (`F1 = 0.4407`), so missed novel attacks remain a material limitation. Tiny test supports, dataset-specific patterns, and drift limit generalization claims. See [evaluation caveats](NexDefend/docs/evaluation_caveats.md) and [full experimental results](NexDefend/docs/results_details.md).
 
-### High-Level Processing Pipeline
+## Setup
 
-```mermaid
-flowchart TD
-    A[Network Flow Dataset] --> B[Data Validation & Preprocessing]
-    B --> C[Feature Engineering]
-    C --> D[Supervised Detection]
-    C --> E[Anomaly Detection]
-    D --> F[Threat Assessment]
-    E --> F
-    F --> G[Explainability & Analysis]
-    G --> H[Security Dashboard]
-    F --> I[Response Preview]
-```
-
-## Evaluation Highlights
-
-The current implementation has been evaluated using the CICIDS2017 dataset.
-
-| Metric | XGBoost Result |
-|---|---:|
-| Random Split Macro F1 | 0.9661 |
-| Time-Block Macro F1 | 0.8646 |
-| Time-Block Attack Recall | 0.9796 |
-| Time-Block Benign False Positive Rate | 0.0144 |
-
-Additional experiments include neural network baselines, anomaly detection, open-set evaluation, and feature explainability.
-
-**Evaluation note:** Results depend on the dataset, split strategy, and experimental conditions. These benchmarks should not be interpreted as a guarantee of performance on live enterprise network traffic.
-
-See [Detailed Results](NexDefend/docs/results_details.md) and [Evaluation Caveats](NexDefend/docs/evaluation_caveats.md).
-
-## Technology Stack
-
-- **Language:** Python
-- **Machine Learning:** XGBoost, TensorFlow / Keras, Scikit-learn
-- **Explainable AI:** SHAP
-- **Data Processing:** Pandas, NumPy, CICIDS2017
-- **Interface:** Streamlit
-- **Testing & Quality:** Pytest, Ruff
-- **Packaging & Deployment Foundation:** Docker, Git LFS
-
-## Deployment Direction
-
-**Target deployment model: On-premises.**
-
-NexDefend's product direction prioritizes deployment within the organization's own infrastructure, with the goal of keeping network telemetry, detection workloads, and security data under organizational control.
-
-The current repository provides a local application and Docker-based execution foundation. A hardened, production-ready enterprise deployment is part of the planned evolution, not a claim about the current implementation.
-
-## Roadmap — NexDefend V2
-
-The next development phase focuses on evolving the current research-oriented IDS into a modular enterprise security platform.
-
-### 1. Network Data Ingestion
-- Real-time network traffic ingestion.
-- Integration with network sensors and traffic monitoring sources.
-- Support for common network telemetry formats.
-
-### 2. Detection & Intelligence
-- Extend detection beyond the current CICIDS2017-based experiments.
-- Improve detection of previously unseen and evolving threats.
-- Introduce configurable detection policies and thresholds.
-- Evaluate additional threat intelligence integration.
-
-### 3. Centralized Security Operations
-- Centralized event and alert management.
-- Searchable security event history.
-- Threat investigation workflows.
-- Role-based access control.
-
-### 4. Response & Integrations
-- Controlled response workflows with approval mechanisms.
-- Integration with existing firewalls and security tools.
-- SIEM and notification integrations.
-- Auditable response actions.
-
-### 5. Enterprise Deployment
-- Modular on-premises architecture.
-- Secure configuration and secrets management.
-- Service health monitoring and operational logging.
-- Scalability, reliability, and backup considerations.
-
-*Roadmap items describe planned capabilities and are not part of the current implementation unless explicitly documented.*
-
-## Current Limitations
-
-The current implementation has important boundaries:
-
-- It primarily uses offline CICIDS2017 flow datasets rather than live enterprise traffic.
-- Real-time packet capture and continuous network monitoring are not implemented.
-- Firewall responses are generated as dry-run previews; host firewall rules are not executed.
-- Detection performance on unseen attacks and rare classes remains a research challenge.
-- Enterprise authentication, RBAC, high availability, and production hardening remain future development areas.
-
-## Getting Started
-
-### Requirements
-
-- Python 3.13
-- Git
-- Git LFS for model artifacts
-- Docker (optional)
-
-### Local Setup
+Requirements: Python 3.13 and Git LFS for model artifacts; Docker is optional. Put the CICIDS2017 CSV files in `NexDefend/data/raw/`.
 
 ```bash
 git clone <repository-url>
 cd NexDefend/NexDefend
-
 uv venv --python 3.13 .venv
 source .venv/bin/activate
-
 uv pip install -r requirements.txt
-```
-
-Place the CICIDS2017 CSV files in `data/raw/`, then run:
-
-```bash
 python scripts/train.py --run-eval
 streamlit run app.py
 ```
 
-Open the dashboard at `http://localhost:8501`.
+Open `http://localhost:8501`. See [dataset setup](NexDefend/data/README.md) for data details.
 
-For additional setup details, see [Dataset Documentation](NexDefend/data/README.md).
-
-## Project Structure
+## Project structure
 
 ```text
-NexDefend/
-├── configs/       # Application and model configuration
-├── dashboard/     # Security dashboard
-├── data/          # Dataset directories
-├── docs/          # Architecture and technical documentation
-├── models/        # Model artifacts
-├── notebooks/     # Experiments and analysis
-├── reports/       # Evaluation reports
-├── scripts/       # Training and evaluation utilities
-├── src/           # Core detection and response modules
-└── tests/         # Automated tests
+NexDefend/{app.py,configs/,dashboard/,data/,docs/,models/,reports/,scripts/,src/,tests/}
 ```
 
-## Security Considerations
+## Safety and security
 
-NexDefend is under active development and should be evaluated in a controlled environment before any operational use.
-
-- Response actions are currently dry-run previews.
-- Only use trusted model artifacts and datasets.
-- Model integrity checks do not protect against an attacker who can modify both an artifact and its manifest.
-- Production deployment requires additional security testing, access controls, and operational hardening.
+NexDefend is under active development; evaluate it in a controlled environment before operational use. Response actions are dry-run previews. Use trusted artifacts and datasets. **models/MANIFEST.json protects against corrupted or accidentally swapped artifacts.** Integrity checks cannot protect against an attacker who can alter both an artifact and its manifest. Production use needs further security testing, access controls, and operational hardening. The automated full-artifact suite reports `51` tests passed. The test report also documents an LFS stub-artifact simulation with one skipped artifact smoke test.
 
 ## Documentation
 
-- [System Architecture](NexDefend/docs/architecture.md)
-- [Detailed Evaluation Results](NexDefend/docs/results_details.md)
-- [Evaluation Caveats](NexDefend/docs/evaluation_caveats.md)
-- [Dataset Setup](NexDefend/data/README.md)
-- [Project Documentation](NexDefend/docs/DEPI_Project_Documentation.md)
+[Architecture](NexDefend/docs/architecture.md) · [Detailed evaluation](NexDefend/docs/results_details.md) · [Evaluation caveats](NexDefend/docs/evaluation_caveats.md) · [Dataset setup](NexDefend/data/README.md) · [Project documentation](NexDefend/docs/DEPI_Project_Documentation.md)
 
 ## License
 
-This project is distributed under the MIT License. See [LICENSE](LICENSE).
-
----
-
-**NexDefend — Intelligent Network Security, Under Your Control.**
+MIT; see [LICENSE](LICENSE).
