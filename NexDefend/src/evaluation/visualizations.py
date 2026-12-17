@@ -198,9 +198,7 @@ def plot_precision_recall_curves(
     """Render Precision-Recall curves across supervised models and Autoencoder."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(2, 2, figsize=(16, 12))
-    fig.suptitle(
-        "NexDefend — Precision-Recall Curves (Imbalance Sensitive)", fontsize=14, fontweight="bold"
-    )
+    fig.suptitle("NexDefend — Precision-Recall Curves (Imbalance Sensitive)", fontsize=14, fontweight="bold")
 
     n_classes = len(class_names)
     y_bin = label_binarize(y_test, classes=list(range(n_classes)))
