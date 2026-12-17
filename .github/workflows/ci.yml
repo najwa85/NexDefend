@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "NexDefend"
+
+    steps:
+      - name: Checkout repository (LFS-free for quota resilience)
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: "NexDefend/requirements.txt"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lint with Ruff
+        run: ruff check src dashboard scripts tests app.py
+
+      - name: Check formatting with Ruff
+        run: ruff format --check src dashboard scripts tests app.py
+
+      - name: Run pytest suite
+        run: pytest tests/ -v --tb=short
+
+  lfs-artifact-smoke:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "NexDefend"
+
+    steps:
+      - name: Checkout repository with Git LFS artifacts
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: "NexDefend/requirements.txt"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run real LFS model artifact smoke test
+        run: pytest tests/test_repo_and_edge_cases.py -k "real_lfs_artifact_smoke" -v --tb=short
